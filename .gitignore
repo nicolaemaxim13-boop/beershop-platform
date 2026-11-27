@@ -10,3 +10,5 @@ __pycache__/
 node_modules/
 web/crm-dist/
 
+trades.csv
+STOP

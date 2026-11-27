@@ -1,0 +1,4 @@
+requests>=2.31
+python-dotenv>=1.0
+# Потрібен лише для реальної торгівлі (DRY_RUN=false):
+py-clob-client>=0.23
