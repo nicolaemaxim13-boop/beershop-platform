@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoldBot — XAUUSD / XAGUSD</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1c1b18;--mut:#6d6a62;--line:#e3e0d8;--gold:#b8860b;--up:#14845b;--dn:#c2402e;--btn:#1c1b18;--btnInk:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121211;--card:#1b1b19;--ink:#ecebe6;--mut:#9b988f;--line:#2e2d2a;--gold:#e0b44c;--up:#3cc48e;--dn:#ef6b57;--btn:#ecebe6;--btnInk:#121211}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0}h1 span{color:var(--gold)}h2{font-size:15px;margin:0 0 10px}
+main{max-width:1280px;margin:0 auto;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.kpi b{display:block;font-size:17px;font-variant-numeric:tabular-nums}.kpi small{color:var(--mut)}
+button{background:var(--btn);color:var(--btnInk);border:0;border-radius:7px;padding:8px 12px;font:inherit;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}button.danger{background:var(--dn);color:#fff}
+button[aria-pressed=true]{outline:2px solid var(--gold)}
+input,select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;width:100%}
+label{display:grid;gap:3px;font-size:12px;color:var(--mut)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.badge{padding:3px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}.live{background:var(--dn);color:#fff;border:0}.on{background:var(--up);color:#fff;border:0}
+canvas{width:100%;display:block}#chart{height:360px}#btChart{height:200px}@media (max-width:600px){#chart{height:280px}}table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}#evBody td:last-child{white-space:normal;width:100%}th{color:var(--mut);font-weight:500}
+.scroll{overflow:auto;max-height:280px}.up{color:var(--up)}.dn{color:var(--dn)}.mut{color:var(--mut)}.err{color:var(--dn)}
+.span2{grid-column:1/-1}fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0 0 10px}legend{color:var(--mut);font-size:12px}
+.check{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px}.check input{width:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>●</span> GoldBot · Bybit TradFi</h1>
+  <div class="row">
+    <span id="brokerBadge" class="badge">…</span><span id="runBadge" class="badge">…</span>
+    <button id="btnStart">▶ Старт</button><button id="btnStop" class="ghost">■ Стоп</button>
+    <button id="btnFlatten" class="danger" title="Зупинити бота і закрити всі позиції бота">Закрити все</button>
+  </div>
+</header>
+<main>
+  <section class="card span2">
+    <div class="kpis">
+      <div class="kpi"><small>Equity</small><b id="kEq">—</b></div>
+      <div class="kpi"><small>Старт дня</small><b id="kDay">—</b></div>
+      <div class="kpi"><small>P&L відкритих</small><b id="kU">—</b></div>
+      <div class="kpi"><small>Стратегія</small><b id="kStrat">—</b></div>
+      <div class="kpi"><small>Таймфрейм</small><b id="kTf">—</b></div>
+      <div class="kpi"><small>Денний ліміт</small><b id="kHalt">—</b></div>
+    </div>
+    <p id="err" class="err"></p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <div class="row" id="symTabs"></div>
+      <div class="mut" id="quote"></div>
+    </div>
+    <canvas id="chart" height="360"></canvas>
+    <h2 style="margin-top:14px">Позиції</h2>
+    <div class="scroll"><table><thead><tr><th>Символ</th><th>Напрям</th><th>Обсяг</th><th>Вхід</th><th>SL</th><th>TP</th><th>Ціна</th><th>P&L</th></tr></thead><tbody id="posBody"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Налаштування бота</h2>
+    <form id="cfgForm">
+      <fieldset><legend>Інструменти</legend><div class="row" id="cfgSymbols"></div></fieldset>
+      <fieldset><legend>Стратегія</legend>
+        <label>Стратегія<select id="cfgStrategy"></select></label>
+        <div class="grid2" id="cfgParams" style="margin-top:8px"></div>
+      </fieldset>
+      <fieldset><legend>Ризик</legend><div class="grid2" id="cfgRisk"></div></fieldset>
+      <button type="submit">Зберегти</button> <span id="cfgMsg" class="mut"></span>
+    </form>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+    <label>API токен (GOLDBOT_API_TOKEN)<input id="token" type="password" autocomplete="off"></label>
+  </section>
+
+  <section class="card">
+    <h2>Бектест</h2>
+    <div class="grid2">
+      <label>Символ<select id="btSym"></select></label>
+      <label>Дані<select id="btSrc"><option value="synthetic">Синтетичні</option><option value="broker">Історія брокера</option></select></label>
+      <label>Свічок<input id="btBars" type="number" value="6000" min="300" max="50000"></label>
+      <label>Таймфрейм<select id="btTf"><option>5m</option><option selected>15m</option><option>30m</option><option>1h</option><option>4h</option></select></label>
+    </div>
+    <p class="mut" style="font-size:12px">Використовує стратегію та ризик із форми налаштувань (без збереження).</p>
+    <button id="btRun">Запустити бектест</button>
+    <div class="kpis" id="btStats" style="margin-top:10px"></div>
+    <canvas id="btChart" height="200" style="margin-top:10px"></canvas>
+  </section>
+
+  <section class="card">
+    <h2>Ордери</h2>
+    <div class="scroll"><table><thead><tr><th>Час</th><th>Символ</th><th>Сторона</th><th>Обсяг</th><th>Ціна</th><th>Причина</th><th></th></tr></thead><tbody id="ordBody"></tbody></table></div>
+  </section>
+
+  <section class="card span2">
+    <h2>Журнал подій</h2>
+    <div class="scroll"><table><tbody id="evBody"></tbody></table></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let state = {sym: null, status: null, strategies: {}, candles: null};
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+$('token').value = store.get('goldbot_token') || '';
+$('token').addEventListener('change', e => { store.set('goldbot_token', e.target.value); refresh(true); });
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, {...opt, headers: {'Content-Type': 'application/json', 'X-Goldbot-Token': $('token').value, ...(opt.headers || {})}});
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail ? (typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)) : r.statusText);
+  return body;
+}
+const fmt = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('uk-UA', {minimumFractionDigits: d, maximumFractionDigits: d});
+const tm = ts => new Date(ts * 1000).toLocaleString('uk-UA', {hour12: false});
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function showErr(e){ $('err').textContent = e ? String(e.message || e) : ''; }
+
+function renderStatus(s) {
+  state.status = s;
+  $('brokerBadge').textContent = s.live ? `LIVE · ${s.broker}` : `PAPER · ${s.broker}`;
+  $('brokerBadge').className = 'badge' + (s.live ? ' live' : '');
+  $('runBadge').textContent = s.running ? 'працює' : 'зупинено';
+  $('runBadge').className = 'badge' + (s.running ? ' on' : '');
+  $('kEq').textContent = fmt(s.equity); $('kDay').textContent = fmt(s.day_start_equity);
+  const u = s.positions.reduce((a, p) => a + p.unrealized, 0);
+  $('kU').textContent = fmt(u); $('kU').className = u >= 0 ? 'up' : 'dn';
+  $('kStrat').textContent = s.config.strategy; $('kTf').textContent = s.timeframe;
+  $('kHalt').textContent = s.daily_halted ? 'СТОП' : 'ок';
+  if (s.last_error) showErr(s.last_error);
+  $('posBody').innerHTML = s.positions.map(p => `<tr><td>${esc(p.symbol)}</td><td class="${p.side==='buy'?'up':'dn'}">${p.side==='buy'?'BUY':'SELL'}</td><td>${p.qty}</td><td>${fmt(p.entry_price,3)}</td><td>${fmt(p.stop_loss,3)}</td><td>${fmt(p.take_profit,3)}</td><td>${fmt(p.mark,3)}</td><td class="${p.unrealized>=0?'up':'dn'}">${fmt(p.unrealized)}</td></tr>`).join('') || '<tr><td colspan="8" class="mut">Немає відкритих позицій</td></tr>';
+  const syms = Object.keys(s.symbol_map);
+  if (!state.sym) state.sym = syms[0];
+  $('symTabs').innerHTML = syms.map(x => `<button class="ghost" aria-pressed="${x===state.sym}" data-sym="${x}">${x}</button>`).join('');
+  if (!$('btSym').options.length) $('btSym').innerHTML = syms.map(x => `<option>${x}</option>`).join('');
+}
+$('symTabs').addEventListener('click', e => { const b = e.target.closest('[data-sym]'); if (b) { state.sym = b.dataset.sym; renderStatus(state.status); loadChart(); } });
+
+function fillConfig(s) {
+  const c = s.config;
+  $('cfgSymbols').innerHTML = Object.keys(s.symbol_map).map(x => `<label class="check"><input type="checkbox" name="sym" value="${x}" ${c.symbols[x]?'checked':''}> ${x} <span class="mut">(${esc(s.symbol_map[x])})</span></label>`).join('');
+  $('cfgStrategy').innerHTML = Object.keys(state.strategies).map(n => `<option ${n===c.strategy?'selected':''}>${n}</option>`).join('');
+  renderParams(c.strategy, {...state.strategies[c.strategy], ...c.strategy_params});
+  const r = c.risk, labels = {risk_per_trade_pct:'Ризик на угоду, %', max_daily_loss_pct:'Макс. денний збиток, %', max_open_positions:'Макс. позицій', max_leverage:'Макс. плече', max_spread_pct:'Макс. спред, %'};
+  $('cfgRisk').innerHTML = Object.entries(labels).map(([k, l]) => `<label>${l}<input name="risk.${k}" type="number" step="any" value="${r[k]}"></label>`).join('') +
+    `<label>Торгові години UTC (від)<input name="h0" type="number" min="0" max="23" value="${r.trading_hours_utc[0]}"></label><label>до<input name="h1" type="number" min="1" max="24" value="${r.trading_hours_utc[1]}"></label>` +
+    `<label class="check"><input type="checkbox" name="risk.trade_weekends" ${r.trade_weekends?'checked':''}> Вихідні</label>`;
+}
+function renderParams(name, vals) {
+  $('cfgParams').innerHTML = Object.entries(vals).map(([k, v]) => typeof v === 'boolean'
+    ? `<label class="check"><input type="checkbox" name="p.${k}" ${v?'checked':''}> ${k}</label>`
+    : `<label>${k}<input name="p.${k}" type="number" step="any" value="${v}"></label>`).join('');
+}
+$('cfgStrategy').addEventListener('change', e => renderParams(e.target.value, state.strategies[e.target.value]));
+function readConfig() {
+  const f = $('cfgForm'), params = {}, risk = {};
+  f.querySelectorAll('[name^="p."]').forEach(i => { const k = i.name.slice(2), def = state.strategies[$('cfgStrategy').value][k]; params[k] = i.type === 'checkbox' ? i.checked : (Number.isInteger(def) ? parseInt(i.value) : parseFloat(i.value)); });
+  f.querySelectorAll('[name^="risk."]').forEach(i => { risk[i.name.slice(5)] = i.type === 'checkbox' ? i.checked : Number(i.value); });
+  risk.trading_hours_utc = [Number(f.h0.value), Number(f.h1.value)];
+  const symbols = {}; f.querySelectorAll('[name=sym]').forEach(i => symbols[i.value] = i.checked);
+  return {symbols, strategy: $('cfgStrategy').value, strategy_params: params, risk};
+}
+$('cfgForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { await api('/api/config', {method: 'PUT', body: JSON.stringify(readConfig())}); $('cfgMsg').textContent = 'Збережено'; refresh(); }
+  catch (err) { $('cfgMsg').textContent = err.message; }
+});
+
+function drawCandles(canvas, candles, lines) {
+  const dpr = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight || 360;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  if (!candles.length) return;
+  const n = Math.min(candles.length, Math.max(30, Math.floor((W - 60) / 6))), cs = candles.slice(-n);
+  let hi = Math.max(...cs.map(c => c.high)), lo = Math.min(...cs.map(c => c.low));
+  lines.forEach(l => { if (l.y) { hi = Math.max(hi, l.y); lo = Math.min(lo, l.y); } });
+  const pad = (hi - lo) * 0.05 || 1; hi += pad; lo -= pad;
+  const pw = W - 60, y = v => (hi - v) / (hi - lo) * (H - 20) + 10, bw = pw / n;
+  g.font = '11px system-ui'; g.fillStyle = css('--mut'); g.strokeStyle = css('--line');
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; g.beginPath(); g.moveTo(0, y(v)); g.lineTo(pw, y(v)); g.stroke(); g.fillText(v.toFixed(2), pw + 6, y(v) + 4); }
+  cs.forEach((c, i) => {
+    const x = i * bw + bw / 2, up = c.close >= c.open; g.strokeStyle = g.fillStyle = up ? css('--up') : css('--dn');
+    g.beginPath(); g.moveTo(x, y(c.high)); g.lineTo(x, y(c.low)); g.stroke();
+    g.fillRect(x - Math.max(1, bw * 0.35), Math.min(y(c.open), y(c.close)), Math.max(2, bw * 0.7), Math.max(1, Math.abs(y(c.open) - y(c.close))));
+  });
+  lines.forEach(l => { if (!l.y) return; g.setLineDash([5, 4]); g.strokeStyle = l.color; g.beginPath(); g.moveTo(0, y(l.y)); g.lineTo(pw, y(l.y)); g.stroke(); g.setLineDash([]); g.fillStyle = l.color; g.fillText(l.label, 4, y(l.y) - 3); });
+}
+function drawLine(canvas, pts) {
+  const dpr = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight || 200;
+  canvas.width = W * dpr; canvas.height = H * dpr; const g = canvas.getContext('2d'); g.scale(dpr, dpr);
+  if (pts.length < 2) return;
+  const vs = pts.map(p => p.equity), hi = Math.max(...vs), lo = Math.min(...vs), r = hi - lo || 1;
+  g.font = '11px system-ui'; g.fillStyle = css('--mut'); g.fillText(fmt(hi), W - 70, 12); g.fillText(fmt(lo), W - 70, H - 4);
+  g.strokeStyle = css('--gold'); g.lineWidth = 2; g.beginPath();
+  pts.forEach((p, i) => { const x = i / (pts.length - 1) * (W - 80), yy = (hi - p.equity) / r * (H - 20) + 10; i ? g.lineTo(x, yy) : g.moveTo(x, yy); });
+  g.stroke();
+}
+async function loadChart() {
+  if (!state.sym) return;
+  try {
+    const d = await api(`/api/candles/${state.sym}?limit=240`); state.candles = d;
+    $('quote').textContent = `${d.broker_symbol} · bid ${fmt(d.bid, 3)} · ask ${fmt(d.ask, 3)}`;
+    const pos = (state.status?.positions || []).filter(p => p.symbol === d.broker_symbol), lines = [];
+    pos.forEach(p => { lines.push({y: p.entry_price, color: css('--gold'), label: 'вхід'}, {y: p.stop_loss, color: css('--dn'), label: 'SL'}, {y: p.take_profit, color: css('--up'), label: 'TP'}); });
+    drawCandles($('chart'), d.candles, lines);
+  } catch (e) { showErr(e); }
+}
+async function loadLogs() {
+  const [ev, ord] = await Promise.all([api('/api/events?limit=80'), api('/api/orders?limit=50')]);
+  $('evBody').innerHTML = ev.map(e => `<tr><td class="mut">${tm(e.ts)}</td><td class="${e.level==='error'?'err':e.level==='warning'?'dn':''}">${esc(e.message)}</td></tr>`).join('') || '<tr><td class="mut">Порожньо</td></tr>';
+  $('ordBody').innerHTML = ord.map(o => `<tr><td class="mut">${tm(o.ts)}</td><td>${esc(o.symbol)}</td><td class="${o.side==='buy'?'up':'dn'}">${o.side}</td><td>${o.qty}</td><td>${fmt(o.price,3)}</td><td>${esc(o.reason)}</td><td>${o.ok?'✓':'<span class="err" title="'+esc(o.message)+'">✗</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">Ще немає ордерів</td></tr>';
+}
+async function refresh(full) {
+  try {
+    if (full || !Object.keys(state.strategies).length) state.strategies = await api('/api/strategies');
+    const s = await api('/api/status'); showErr(s.last_error); renderStatus(s);
+    if (full) fillConfig(s);
+    await Promise.all([loadChart(), loadLogs()]);
+  } catch (e) { showErr(e); }
+}
+for (const [id, path, confirmMsg] of [['btnStart', '/api/bot/start', null], ['btnStop', '/api/bot/stop', null], ['btnFlatten', '/api/bot/flatten', 'Зупинити бота і закрити всі його позиції?']]) {
+  $(id).addEventListener('click', async () => { if (confirmMsg && !confirm(confirmMsg)) return; try { await api(path, {method: 'POST'}); refresh(); } catch (e) { showErr(e); } });
+}
+$('btRun').addEventListener('click', async () => {
+  const c = readConfig(); $('btRun').disabled = true; $('btStats').innerHTML = '<span class="mut">Рахую…</span>';
+  try {
+    const r = await api('/api/backtest', {method: 'POST', body: JSON.stringify({symbol: $('btSym').value, source: $('btSrc').value, bars: +$('btBars').value, timeframe: $('btTf').value, strategy: c.strategy, strategy_params: c.strategy_params, risk: c.risk})});
+    const s = r.stats, L = {return_pct:'Дохідність %', trades:'Угод', win_rate_pct:'Виграшні %', profit_factor:'Profit factor', max_drawdown_pct:'Макс. просідання %', sharpe:'Sharpe', final_equity:'Фінальний капітал'};
+    $('btStats').innerHTML = Object.entries(L).map(([k, l]) => `<div class="kpi"><small>${l}</small><b>${s[k] ?? '—'}</b></div>`).join('');
+    drawLine($('btChart'), r.equity_curve);
+  } catch (e) { $('btStats').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  $('btRun').disabled = false;
+});
+addEventListener('resize', () => { if (state.candles) loadChart(); });
+refresh(true); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

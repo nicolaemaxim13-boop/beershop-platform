@@ -1,0 +1,7 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pydantic>=2,<3
+httpx>=0.27,<1
+pytest>=8,<10
+# Тільки для Bybit TradFi через MT5 (Windows, термінал MT5 має бути встановлений):
+# MetaTrader5>=5.0.45
